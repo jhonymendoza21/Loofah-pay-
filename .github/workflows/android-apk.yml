@@ -1,0 +1,61 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Pruebas de la lógica
+        run: npm test
+
+      - name: Generar proyecto Android
+        run: npx expo prebuild --platform android --no-install --clean
+
+      - name: Compilar APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Firmar APK con la llave de la app
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD || 'pagointeligente' }}
+        run: |
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BT/apksigner" sign \
+            --ks credentials/release.keystore --ks-key-alias pagointeligente \
+            --ks-pass env:KS_PASS --key-pass env:KS_PASS \
+            --out SmartPay.apk android/app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify SmartPay.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartPay-apk
+          path: SmartPay.apk
+
+      - name: Publicar en Releases (descarga directa desde el teléfono)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" SmartPay.apk --title "Smart Pay $TAG" --notes "Android APK. Download it on your phone and open it to install."
