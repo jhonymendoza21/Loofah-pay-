@@ -25,7 +25,12 @@
       "versionCode": 1
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "name": "Smart Pay",
+      "shortName": "Smart Pay",
+      "themeColor": "#F2F2F7",
+      "backgroundColor": "#F2F2F7"
     },
     "scheme": "smartpay",
     "splash": {
@@ -41,6 +46,9 @@
           "color": "#1D4ED8"
         }
       ]
-    ]
+    ],
+    "experiments": {
+      "baseUrl": "/Loofah-pay-"
+    }
   }
 }

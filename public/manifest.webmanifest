@@ -1,0 +1,15 @@
+{
+  "name": "Smart Pay",
+  "short_name": "Smart Pay",
+  "description": "Know exactly when and how much to pay on each credit card.",
+  "start_url": "/Loofah-pay-/",
+  "scope": "/Loofah-pay-/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F2F7",
+  "theme_color": "#F2F2F7",
+  "icons": [
+    { "src": "/Loofah-pay-/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/Loofah-pay-/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

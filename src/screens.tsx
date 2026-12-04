@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import {
@@ -20,6 +20,8 @@ import {
 import { fmtDate, money, pct, Strings } from './i18n';
 import { Bar, Button, C, CARD_COLORS, Field, Row, s, Section, Toggle, utilColor } from './ui';
 import { AppData, normalize } from './storage';
+import { buildIcs, calendarSignature } from './calendar';
+import { confirmAsync, isAppleMobile, isStandalone, isWeb, notify, openCalendarFile } from './platform';
 
 export interface Ctx {
   data: AppData;
@@ -128,6 +130,45 @@ function useCardSheets(ctx: Ctx) {
   return { open, element };
 }
 
+// ---------------- Recordatorios en Calendario (web / iPhone) ----------------
+
+export function addToCalendar(ctx: Ctx) {
+  const { data, t } = ctx;
+  const ics = buildIcs(data.cards, data.settings, t, money, new Date());
+  openCalendarFile(ics, 'SmartPay-reminders.ics');
+  const sig = calendarSignature(data.cards, data.settings);
+  ctx.update((d) => ({ ...d, settings: { ...d.settings, calendarSig: sig, calendarAt: toISO(new Date()) } }));
+}
+
+function WebBanners({ ctx }: { ctx: Ctx }) {
+  const { data, t } = ctx;
+  if (!isWeb) return null;
+  const showInstall = isAppleMobile() && !isStandalone();
+  const sig = calendarSignature(data.cards, data.settings);
+  const calState = data.cards.length === 0 ? null : !data.settings.calendarSig ? 'new' : data.settings.calendarSig !== sig ? 'changed' : null;
+  return (
+    <>
+      {showInstall ? (
+        <Section>
+          <View style={{ padding: 16, gap: 6 }}>
+            <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>{t.installTitle}</Text>
+            <Text style={{ fontSize: 15, color: C.sub, lineHeight: 21 }}>{t.installBody}</Text>
+          </View>
+        </Section>
+      ) : null}
+      {calState ? (
+        <Section>
+          <View style={{ padding: 16, gap: 10 }}>
+            <Text style={{ fontSize: 17, fontWeight: '700', color: C.text }}>{calState === 'new' ? t.calBannerTitle : t.calUpdateTitle}</Text>
+            <Text style={{ fontSize: 15, color: C.sub, lineHeight: 21 }}>{calState === 'new' ? t.calBannerBody : t.calUpdateBody}</Text>
+            <Button title={t.calButton} onPress={() => addToCalendar(ctx)} />
+          </View>
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
 // ---------------- Hoy ----------------
 
 function ActionItem({ a, card, ctx, analysis, onPay, onEnter }: { a: Action; card?: Card; ctx: Ctx; analysis?: CardAnalysis; onPay: () => void; onEnter: () => void }) {
@@ -196,6 +237,7 @@ export function TodayScreen({ ctx, onAdd, onOpenCard }: { ctx: Ctx; onAdd: () =>
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
       <Text style={s.h1}>{t.appName}</Text>
+      <WebBanners ctx={ctx} />
       {data.cards.length === 0 ? (
         <Section>
           <View style={{ padding: 20, gap: 14 }}>
@@ -397,21 +439,15 @@ export function CardDetail({ ctx, cardId, onClose, onEdit }: { ctx: Ctx; cardId:
               .map((p, i, arr) => (
                 <Pressable
                   key={p.id}
-                  onLongPress={() =>
-                    Alert.alert(t.delete + '?', `${money(p.amount)} · ${p.date}`, [
-                      { text: t.cancel, style: 'cancel' },
-                      {
-                        text: 'OK',
-                        style: 'destructive',
-                        onPress: () =>
-                          ctx.update((d) => ({
-                            ...d,
-                            cards: d.cards.map((c) =>
-                              c.id === card.id ? { ...c, balance: round2(c.balance + p.amount), payments: c.payments.filter((x) => x.id !== p.id) } : c,
-                            ),
-                          })),
-                      },
-                    ])
+                  onLongPress={async () => {
+                    if (!(await confirmAsync(t.deletePayment, `${money(p.amount)} · ${p.date}`, t.deleteShort, t.cancel))) return;
+                    ctx.update((d) => ({
+                      ...d,
+                      cards: d.cards.map((c) =>
+                        c.id === card.id ? { ...c, balance: round2(c.balance + p.amount), payments: c.payments.filter((x) => x.id !== p.id) } : c,
+                      ),
+                    }));
+                  }
                   }
                 >
                   <Row label={fmtDate(fromISO(p.date), lang)} value={money(p.amount)} last={i === arr.length - 1} />
@@ -473,7 +509,7 @@ export function CardForm({ ctx, cardId, onClose }: { ctx: Ctx; cardId: string | 
   const onSave = () => {
     setTried(true);
     if (!ok) {
-      Alert.alert(t.required);
+      notify(t.required);
       return;
     }
     const iso = toISO(startOfDay(today));
@@ -524,18 +560,11 @@ export function CardForm({ ctx, cardId, onClose }: { ctx: Ctx; cardId: string | 
     onClose();
   };
 
-  const onDelete = () =>
-    Alert.alert(t.delete, t.deleteConfirm, [
-      { text: t.cancel, style: 'cancel' },
-      {
-        text: t.delete,
-        style: 'destructive',
-        onPress: () => {
-          ctx.update((d) => ({ ...d, cards: d.cards.filter((c) => c.id !== cardId) }));
-          onClose(true);
-        },
-      },
-    ]);
+  const onDelete = async () => {
+    if (!(await confirmAsync(t.delete, t.deleteConfirm, t.deleteShort, t.cancel))) return;
+    ctx.update((d) => ({ ...d, cards: d.cards.filter((c) => c.id !== cardId) }));
+    onClose(true);
+  };
 
   const e = (k: keyof typeof err) => tried && err[k];
 
@@ -616,14 +645,25 @@ export function SettingsScreen({ ctx, scheduledCount, onTestNotif }: { ctx: Ctx;
         <NumField label={t.leadDays} value={draft.lead} onChange={(v) => setDraft({ ...draft, lead: v })} onBlur={onBlurNum('lead', (n) => (n >= 1 && n <= 10 ? { leadDays: Math.round(n) } : null))} last />
       </Section>
 
-      <Section title={t.reminders}>
-        <Toggle label={t.notifications} value={st.notifications} onChange={(v) => commit({ notifications: v })} />
-        <NumField label={t.reminderHour} value={draft.hour} onChange={(v) => setDraft({ ...draft, hour: v })} onBlur={onBlurNum('hour', (n) => (n >= 0 && n <= 23 ? { reminderHour: Math.round(n) } : null))} />
-        <Row label={t.scheduled(scheduledCount)} value="" />
-        <View style={{ padding: 12 }}>
-          <Button title={t.testNotif} kind="plain" onPress={onTestNotif} />
-        </View>
-      </Section>
+      {isWeb ? (
+        <Section title={t.calTitle}>
+          <View style={{ padding: 16, gap: 12 }}>
+            <Text style={{ fontSize: 15, color: C.sub, lineHeight: 21 }}>{t.calHelp}</Text>
+            <NumField label={t.reminderHour} value={draft.hour} onChange={(v) => setDraft({ ...draft, hour: v })} onBlur={onBlurNum('hour', (n) => (n >= 0 && n <= 23 ? { reminderHour: Math.round(n) } : null))} last />
+            <Button title={t.calButton} onPress={() => addToCalendar(ctx)} />
+            {st.calendarAt ? <Text style={{ fontSize: 13, color: C.sub, textAlign: 'center' }}>{t.calAdded(fmtDate(fromISO(st.calendarAt), st.lang))}</Text> : null}
+          </View>
+        </Section>
+      ) : (
+        <Section title={t.reminders}>
+          <Toggle label={t.notifications} value={st.notifications} onChange={(v) => commit({ notifications: v })} />
+          <NumField label={t.reminderHour} value={draft.hour} onChange={(v) => setDraft({ ...draft, hour: v })} onBlur={onBlurNum('hour', (n) => (n >= 0 && n <= 23 ? { reminderHour: Math.round(n) } : null))} />
+          <Row label={t.scheduled(scheduledCount)} value="" />
+          <View style={{ padding: 12 }}>
+            <Button title={t.testNotif} kind="plain" onPress={onTestNotif} />
+          </View>
+        </Section>
+      )}
 
       <Section title={t.language}>
         <View style={{ flexDirection: 'row', padding: 12, gap: 10 }}>
@@ -642,7 +682,7 @@ export function SettingsScreen({ ctx, scheduledCount, onTestNotif }: { ctx: Ctx;
             kind="plain"
             onPress={async () => {
               await Clipboard.setStringAsync(JSON.stringify(data));
-              Alert.alert(t.exportDone);
+              notify(t.exportDone);
             }}
           />
           <Button
@@ -653,9 +693,9 @@ export function SettingsScreen({ ctx, scheduledCount, onTestNotif }: { ctx: Ctx;
                 const parsed = normalize(JSON.parse(await Clipboard.getStringAsync()));
                 if (!parsed) throw new Error('bad');
                 ctx.update(() => parsed);
-                Alert.alert(t.importDone);
+                notify(t.importDone);
               } catch {
-                Alert.alert(t.importFail);
+                notify(t.importFail);
               }
             }}
           />

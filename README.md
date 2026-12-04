@@ -29,6 +29,22 @@ Para cada tarjeta:
 
 ---
 
+## Instalar en iPhone (gratis, sin App Store)
+
+Smart Pay se instala desde Safari como app de pantalla de inicio:
+
+1. En el iPhone, abre **https://jhonymendoza21.github.io/Loofah-pay-/** en **Safari**.
+2. Toca **Compartir** (el cuadro con la flecha) → **Agregar a inicio** → **Agregar**.
+3. Abre Smart Pay desde su ícono: se ve en pantalla completa, funciona sin internet y guarda tus datos en el teléfono.
+4. Agrega tus tarjetas y toca **Add reminders to Calendar** → **Agregar todo**. Así recibes alertas del Calendario antes de cada corte y fecha de pago, aunque la app esté cerrada. Las alertas se repiten cada mes.
+
+**Requisitos (una sola vez, en GitHub):**
+- El repositorio debe ser **público** para que GitHub Pages funcione en una cuenta gratis: Settings → General → Danger Zone → Change visibility → Public. El código no contiene datos tuyos; tus tarjetas viven solo en tu teléfono.
+- Activa Pages: Settings → Pages → Source: **GitHub Actions**.
+- Después de eso, cada cambio que se suba se publica solo (workflow "iPhone web app").
+
+**Si cambias tus tarjetas** (día de corte, día de pago, límite), la app te pide actualizar los recordatorios: borra los eventos viejos de Smart Pay en Calendario y vuelve a agregarlos.
+
 ## Instalar en Android (APK)
 
 ### Opción A: con GitHub (sin instalar nada en tu computadora)
@@ -40,7 +56,7 @@ Para cada tarjeta:
 6. Si Android pregunta, permite "Instalar apps de fuentes desconocidas" para tu navegador.
 7. Abre la app y acepta las notificaciones.
 
-Cada vez que cambies algo y lo subas, se genera un APK nuevo. Ese APK se instala **encima** del anterior y conserva tus datos, porque siempre se firma con la misma llave, la de `credentials/release.keystore`. No borres ese archivo y mantén el repositorio privado.
+El APK se compila a mano: Actions → **Android APK** → Run workflow. Necesita el secreto `KEYSTORE_BASE64` (la llave de firma en base64) en Settings → Secrets and variables → Actions. Usa siempre la misma llave para que cada APK nuevo se instale encima del anterior sin perder datos.
 
 ### Opción B: con Expo EAS (necesitas Node.js en una computadora)
 ```bash

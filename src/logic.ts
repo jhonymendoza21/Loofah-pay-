@@ -35,6 +35,8 @@ export interface Settings {
   reminderHour: number;
   notifications: boolean;
   lang: 'es' | 'en';
+  calendarSig: string | null; // huella de los datos cuando se agregaron los recordatorios al Calendario
+  calendarAt: ISODate | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -44,6 +46,8 @@ export const DEFAULT_SETTINGS: Settings = {
   reminderHour: 9,
   notifications: true,
   lang: 'en',
+  calendarSig: null,
+  calendarAt: null,
 };
 
 // ---------- Fechas (solo día, hora local) ----------
